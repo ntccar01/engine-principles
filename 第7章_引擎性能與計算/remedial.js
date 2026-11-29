@@ -7,7 +7,7 @@ window.setupRemedial = function (n) {
   const bar = document.createElement('div'); bar.className = 'stuid'; bar.style.margin = '8px 0';
   const banner = document.createElement('div'); banner.className = 'note'; banner.hidden = true;
   const gate = document.createElement('div'); gate.className = 'card';
-  h1.after(bar, banner, gate);
+  (document.getElementById('rhead') || h1).after(bar, banner, gate);
   const key = s => `ch7review${n}_${s.cls}_${s.seat}`;
   let who = null, sendTimer = null;
 
@@ -43,9 +43,19 @@ window.setupRemedial = function (n) {
   Student.badge(bar); Student.onChange(() => load());
   load(); if (who) send('開啟');
 
-  const L = window.LINKS || {}, v = document.getElementById('video'), url = L['video' + n];
-  const list = Array.isArray(url) ? url : url ? [url] : [];
-  function show(raw) { const u = typeof raw === 'string' ? raw : raw.url || '', m = u.match(/(?:youtu\.be\/|[?&]v=|\/embed\/)([\w-]{11})/); v.querySelectorAll('iframe,.videoerror').forEach(x => x.remove()); if (m) { const f = document.createElement('iframe'); f.src = 'https://www.youtube-nocookie.com/embed/' + m[1]; f.title = '本節補課影片'; f.style = 'width:100%;aspect-ratio:16/9;border:0'; f.allowFullscreen = true; v.append(f); } else { const p = document.createElement('p'); p.className = 'videoerror'; p.textContent = '影片網址尚無法嵌入，請確認 links.js 的YouTube網址。'; v.append(p); } }
-  if (list.length) { list.forEach((u, k) => { const b = document.createElement('button'); b.textContent = typeof u === 'object' ? (u.title || '影片' + (k + 1)) : '影片' + (k + 1); b.onclick = () => show(u); v.append(b); }); show(list[0]); }
-  else v.textContent = '補課影片尚未設定。先閱讀下方自編講義，再做第二至第四步；影片完成後可由老師補入網址。';
+  /* 補課影片：links.js 的 video{n} 可放單支網址、陣列，或多集「▶ 標題|網址 ; ▶ 標題|網址」（與第1～6章相同） */
+  const L = window.LINKS || {}, box = document.getElementById('video'), raw = L['video' + n], pend = document.getElementById('pend');
+  const items = Array.isArray(raw) ? raw : raw ? String(raw).split(/\s*;\s*/) : [];
+  const eps = items.map(x => { let t = '', u = ''; if (typeof x === 'object') { t = x.title || ''; u = x.url || ''; } else { const p = x.split('|'); u = p.length > 1 ? p.slice(1).join('|') : p[0]; t = p.length > 1 ? p[0].replace(/^\s*▶\s*/, '').trim() : ''; } const m = u.match(/(?:youtu\.be\/|[?&]v=|\/embed\/|shorts\/)([\w-]{11})/); return m ? { t, id: m[1] } : null; }).filter(Boolean);
+  if (eps.length) {
+    if (pend) pend.remove();
+    const play = i => { box.innerHTML = '<iframe src="https://www.youtube-nocookie.com/embed/' + eps[i].id + '?rel=0" title="本節補課影片" allowfullscreen allow="encrypted-media"></iframe>'; document.querySelectorAll('.vtab').forEach((b, j) => b.classList.toggle('on', j === i)); };
+    if (eps.length > 1) {
+      const nt = document.createElement('p'); nt.className = 'vnote'; nt.textContent = '本節補課影片共 ' + eps.length + ' 集，請依序看完（點下方按鈕切換）。';
+      const tb = document.createElement('div'); tb.className = 'vtabs';
+      eps.forEach((e, i) => { const b = document.createElement('button'); b.type = 'button'; b.className = 'vtab'; b.textContent = e.t || ('第 ' + (i + 1) + ' 集'); b.onclick = () => play(i); tb.append(b); });
+      box.before(nt, tb);
+    }
+    play(0);
+  } else box.textContent = '補課影片製作中（待補）——請先打開下方「重點講義」閱讀，再做第 2、3 步';
 };

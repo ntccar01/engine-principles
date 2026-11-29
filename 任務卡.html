@@ -1,0 +1,177 @@
+<!doctype html>
+<html lang="zh-Hant"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>拼圖法任務卡｜第 3 節　往復式活塞引擎之分類</title>
+<style>
+:root{--bg:#0d1526;--panel:#16223a;--panel2:#1d2c4a;--line:#2c3f63;--ink:#e8eef9;--mut:#9fb0cf;--acc:#ffb020;--acc2:#38c6ff;--ok:#3ddc84;--bad:#ff5d5d;
+--c1:#38bdf8;--c2:#4ade80;--c3:#facc15;--c4:#f87171;--c5:#c084fc}
+*{box-sizing:border-box}html,body{margin:0;background:var(--bg);color:var(--ink);font-family:"Microsoft JhengHei","Noto Sans TC","PingFang TC",system-ui,sans-serif}
+a{color:var(--acc2)}
+button,.lk{font:inherit;font-size:15px;border-radius:10px;padding:8px 12px;border:1px solid var(--line);background:var(--panel2);color:var(--ink);cursor:pointer;text-decoration:none;display:inline-flex;gap:6px;align-items:center}
+.pri{background:var(--acc);color:#1a1200;border:none;font-weight:700}
+.m{color:var(--mut)}
+/* ===== 選組頁 ===== */
+#pick{max-width:1100px;margin:0 auto;padding:16px}
+#pick h1{font-size:26px;margin:8px 0 4px}
+.gl{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:12px;margin-top:14px}
+.gc{display:block;background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:14px 16px;text-decoration:none;color:var(--ink)}
+.gc:hover{border-color:var(--acc)}
+.gc .n{display:inline-block;background:var(--acc);color:#1a1200;font-weight:800;border-radius:8px;padding:2px 10px;font-size:17px}
+.gc h3{margin:8px 0 4px;font-size:19px}.gc p{margin:0;color:var(--mut);font-size:15px;line-height:1.5}
+/* ===== 任務頁 ===== */
+#task{display:none;height:100vh;flex-direction:column}
+.top{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:8px 14px;border-bottom:1px solid var(--line);background:var(--panel)}
+.top h1{font-size:18px;margin:0}
+.tabs{display:none;gap:6px;margin-left:auto}
+.tabs button.on{background:var(--acc);color:#1a1200;border-color:var(--acc);font-weight:700}
+.split{flex:1;display:grid;grid-template-columns:minmax(380px,42%) 1fr;min-height:0}
+#left{overflow:auto;padding:14px 16px 40px;border-right:1px solid var(--line)}
+#right{min-height:0}#right iframe{width:100%;height:100%;border:0;display:block}
+@media(max-width:860px){.tabs{display:flex}.split{grid-template-columns:1fr}#left{border:0}.split[data-v="card"] #left{display:none}.split[data-v="task"] #right{display:none}}
+body.shot .top,body.shot #left{display:none!important}body.shot .split{grid-template-columns:1fr}body.shot #right{display:block!important}
+/* 任務卡 */
+.tc{background:var(--panel);border:1px solid var(--line);border-radius:14px;overflow:hidden;margin-bottom:12px}
+.tch{background:#b8860b;color:#fff;font-weight:800;font-size:20px;padding:10px 14px;display:flex;gap:12px;flex-wrap:wrap}
+.row{display:grid;grid-template-columns:92px 1fr;border-top:1px solid var(--line)}
+.row>b{background:var(--panel2);padding:10px;font-size:15px;color:var(--mut)}
+.row>div{padding:10px 12px;line-height:1.6;font-size:16px}
+.big{font-size:18px!important;font-weight:700}
+.st label{display:flex;gap:8px;align-items:flex-start;padding:4px 0;cursor:pointer}
+.st input,.ck input{width:18px;height:18px;margin-top:3px;flex:none}
+.st label.done span{color:var(--mut);text-decoration:line-through}
+h2.sec{font-size:18px;margin:18px 0 8px;color:var(--acc)}
+/* 提示詞 */
+.pbox{background:#0a1120;border:1px solid var(--line);border-radius:12px;padding:12px 14px;font-size:18px;line-height:1.9}
+.seg{border-radius:6px;padding:2px 4px;cursor:pointer;border-bottom:3px solid;transition:.15s}
+.seg[data-t="1"]{border-color:var(--c1);background:rgba(56,189,248,.12)}.seg[data-t="2"]{border-color:var(--c2);background:rgba(74,222,128,.12)}
+.seg[data-t="3"]{border-color:var(--c3);background:rgba(250,204,21,.12)}.seg[data-t="4"]{border-color:var(--c4);background:rgba(248,113,113,.12)}.seg[data-t="5"]{border-color:var(--c5);background:rgba(192,132,252,.14)}
+.seg.on{outline:2px solid #fff}
+.legend{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0 6px}
+.legend button{font-size:14px;padding:5px 10px;border-radius:999px}
+.legend button[data-t="1"]{border-color:var(--c1)}.legend button[data-t="2"]{border-color:var(--c2)}.legend button[data-t="3"]{border-color:var(--c3)}.legend button[data-t="4"]{border-color:var(--c4)}.legend button[data-t="5"]{border-color:var(--c5)}
+.legend button.on{background:#fff;color:#111}
+.exp{background:var(--panel2);border-left:5px solid var(--acc);border-radius:8px;padding:10px 12px;font-size:16px;line-height:1.7;min-height:52px}
+.exp b{font-size:17px}
+.acts{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+.follow{display:grid;gap:6px;margin-top:6px}
+.follow button{justify-content:flex-start;text-align:left;font-size:15px}
+.duty{display:grid;grid-template-columns:auto 1fr;gap:6px 8px;align-items:center}
+.duty input{font:inherit;font-size:15px;background:#0a1120;color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:5px 8px;width:100%}
+.ck{display:grid;gap:2px}.ck label{display:flex;gap:8px;cursor:pointer;padding:3px 0}
+#toast{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);background:var(--ok);color:#002010;font-weight:700;border-radius:10px;padding:8px 16px;display:none;z-index:20}
+@media print{html,body{background:#fff;color:#000}.top,#right,.acts,.legend,.exp,.follow,#toast{display:none!important}#task{display:block!important;height:auto}.split{display:block}#left{overflow:visible;border:0}.tc,.pbox{background:#fff;border:1px solid #333}.row>b{background:#eee;color:#000}.tch{background:#b8860b}.seg{background:none!important;color:#000}h2.sec{color:#000}}
+</style></head><body>
+<!-- 選組 -->
+<section id="pick">
+  <a href="ch1.html">← 第1章首頁</a>
+  <h1>🧩 拼圖法任務卡｜第 3 節　往復式活塞引擎之分類</h1>
+  <p class="m">請點你們這一組的任務卡。左邊看任務、右邊直接填資訊卡（手機用上方按鈕切換）。</p>
+  <div class="gl" id="gl"></div>
+</section>
+<!-- 任務 -->
+<section id="task">
+  <div class="top">
+    <a class="lk" href="?">← 換組</a><h1 id="ttl"></h1>
+    <div class="tabs"><button data-v="task" class="on">📋 任務卡</button><button data-v="card">✏️ 填資訊卡</button></div>
+  </div>
+  <div class="split" id="split" data-v="task">
+    <div id="left"></div>
+    <div id="right"><iframe id="ifr" title="資訊卡"></iframe></div>
+  </div>
+</section>
+<div id="toast"></div>
+<script src="links.js"></script>
+<script>
+(function(){
+const G = [{"g": 1, "cls": "依熱力循環", "expert": "等容（奧圖）、等壓（狄塞爾）、等容等壓（混合）、米勒循環", "book": "第一章 1-2 一（p.3～6）、1-3 一（p.7）", "prompt": "請用高職一年級學生看得懂的話，說明「奧圖循環、狄塞爾循環、米勒循環」的特點、優點和缺點，並舉出 1 款實際使用的車輛或機器，150 字以內。", "look": "一般汽油轎車（奧圖）、柴油卡車或大客車、Mazda 的米勒循環引擎（課本有提到）", "topic": "奧圖循環、狄塞爾循環、米勒循環"}, {"g": 2, "cls": "依工作循環", "expert": "四行程循環引擎、二行程循環引擎", "book": "第一章 1-2 二（p.6）、1-3 二（p.7）", "prompt": "請用高職一年級學生看得懂的話，說明「四行程引擎、二行程引擎」的特點、優點和缺點，並舉出 1 款實際使用的車輛或機器，150 字以內。", "look": "一般汽車與機車（四行程）；割草機、鏈鋸等小型機具（二行程）", "topic": "四行程引擎、二行程引擎"}, {"g": 3, "cls": "依使用燃料", "expert": "汽油、柴油、液化石油氣（LPG）、雙燃料、多種燃料引擎", "book": "第一章 1-3 三（p.7）", "prompt": "請用高職一年級學生看得懂的話，說明「LPG 引擎、雙燃料引擎」的特點、優點和缺點，並舉出 1 款實際使用的車輛或機器，150 字以內。", "look": "台灣常見的「油氣雙燃料」計程車、柴油貨車", "topic": "LPG 引擎、雙燃料引擎"}, {"g": 4, "cls": "依冷卻方式（A）", "expert": "氣冷式引擎", "book": "第一章 1-3 四（p.8）", "prompt": "請用高職一年級學生看得懂的話，說明「氣冷式引擎」的特點、優點和缺點，並舉出 1 款實際使用的車輛或機器，150 字以內。", "look": "小排氣量機車引擎外面的「散熱片」", "topic": "氣冷式引擎"}, {"g": 5, "cls": "依冷卻方式（B）", "expert": "水冷式引擎", "book": "第一章 1-3 四（p.8）", "prompt": "請用高職一年級學生看得懂的話，說明「水冷式引擎」的特點、優點和缺點，並舉出 1 款實際使用的車輛或機器，150 字以內。", "look": "一般汽車的水箱、水泵；大排氣量機車", "topic": "水冷式引擎"}, {"g": 6, "cls": "依汽缸排列（A）", "expert": "線列式（立式、臥式）、V 型引擎", "book": "第一章 1-3 五（p.8～9）", "prompt": "請用高職一年級學生看得懂的話，說明「直列引擎、V 型引擎」的特點、優點和缺點，並舉出 1 款實際使用的車輛或機器，150 字以內。", "look": "一般家用四缸轎車（線列式）；V6、V8 引擎的跑車或大型休旅車", "topic": "直列引擎、V 型引擎"}, {"g": 7, "cls": "依汽缸排列（B）", "expert": "水平相對式、輻射型（星型）、W 型引擎", "book": "第一章 1-3 五（p.9）", "prompt": "請用高職一年級學生看得懂的話，說明「水平對臥引擎、星型引擎、W 型引擎」的特點、優點和缺點，並舉出 1 款實際使用的車輛或機器，150 字以內。", "look": "Subaru、Porsche 911（水平相對式）；螺旋槳飛機（星型）；Bugatti、VW 的 W 型引擎", "topic": "水平對臥引擎、星型引擎、W 型引擎"}, {"g": 8, "cls": "依汽門裝置位置（A）", "expert": "T 型、L 型、F 型汽門引擎", "book": "第一章 1-3 六（p.10）", "prompt": "請用高職一年級學生看得懂的話，說明「T 型、L 型、F 型汽門引擎」的特點、優點和缺點，並舉出 1 款實際使用的車輛或機器，150 字以內。", "look": "早期老式引擎（現在已經不用了）——查查看它們為什麼被淘汰", "topic": "T 型、L 型、F 型汽門引擎"}, {"g": 9, "cls": "依汽門裝置位置（B）", "expert": "I 型汽門引擎（頂上汽門 OHV）、OHC、SOHC、DOHC", "book": "第一章 1-3 六（p.10）、密技公開（p.11）", "prompt": "請用高職一年級學生看得懂的話，說明「OHV、OHC、SOHC、DOHC」的特點、優點和缺點，並舉出 1 款實際使用的車輛或機器，150 字以內。", "look": "現代汽車常見的 DOHC 引擎；美式 V8 的 OHV（推桿式）引擎", "topic": "OHV、OHC、SOHC、DOHC"}, {"g": 10, "cls": "依點火方式（A）", "expert": "火花點火引擎（SI）", "book": "第一章 1-3 七（p.11）", "prompt": "請用高職一年級學生看得懂的話，說明「火花點火引擎」的特點、優點和缺點，並舉出 1 款實際使用的車輛或機器，150 字以內。", "look": "汽油汽車、機車的火星塞", "topic": "火花點火引擎"}, {"g": 11, "cls": "依點火方式（B）", "expert": "壓縮點火引擎（CI）", "book": "第一章 1-3 七（p.11）；加分：汽車小百科 HCCI（p.22）", "prompt": "請用高職一年級學生看得懂的話，說明「壓縮點火引擎、柴油引擎」的特點、優點和缺點，並舉出 1 款實際使用的車輛或機器，150 字以內。", "look": "柴油卡車、柴油休旅車；加分題：Mazda 的 HCCI 均質進氣壓縮點火技術", "topic": "壓縮點火引擎、柴油引擎"}];
+const L = window.LINKS || {}, $ = id => document.getElementById(id);
+const q = new URLSearchParams(location.search), gi = +q.get('g');
+const toast = t => { const e = $('toast'); e.textContent = t; e.style.display = 'block'; clearTimeout(toast.t); toast.t = setTimeout(() => e.style.display = 'none', 2000); };
+const copy = t => (navigator.clipboard ? navigator.clipboard.writeText(t) : Promise.reject()).then(() => toast('✔ 已複製，到 AI 對話框貼上'), () => { prompt('請長按複製下面這段：', t); });
+if (!gi || !G[gi - 1]) {
+  $('gl').innerHTML = G.map(g => `<a class="gc" href="?g=${g.g}"><span class="n">第 ${g.g} 組</span><h3>${g.cls}</h3><p>${g.expert}</p></a>`).join('');
+  return;
+}
+const g = G[gi - 1], SK = 'taskcard_s3_g' + gi;
+$('pick').style.display = 'none'; $('task').style.display = 'flex';
+document.title = `任務卡｜第 ${gi} 組｜${g.cls}`;
+$('ttl').textContent = `任務卡｜第 ${gi} 組｜${g.cls}`;
+let st = {}; try { st = JSON.parse(localStorage.getItem(SK) || '{}'); } catch (e) {}
+const save = () => { try { localStorage.setItem(SK, JSON.stringify(st)); } catch (e) {} };
+
+/* 提示詞 5 要素（給高一學生的說法） */
+const PARTS = [
+  { t: 5, name: '為什麼要問（目的）', text: '我要做一張給全班同學看的引擎資訊卡，',
+    why: '先告訴 AI 你要拿答案做什麼，它會用「整理好、適合放進資訊卡」的方式回答。', miss: '少了這句，AI 可能寫成一篇長文章，你還要自己整理。' },
+  { t: 1, name: '給誰看（對象）', text: '請用高職一年級學生看得懂的話，',
+    why: '說清楚讀者是誰，AI 才知道要用多簡單的詞。', miss: '少了這句，AI 可能用很多專有名詞，看不懂就沒辦法上台講。' },
+  { t: 2, name: '講什麼（主題）', text: `說明「${g.topic}」`,
+    why: '主題越明確，答案越不會跑題。主題就是你們這組在課本上負責的名詞。', miss: '只寫「引擎」太籠統，AI 會講一大堆跟你們無關的內容。' },
+  { t: 3, name: '要做到什麼（任務內容）', text: '的特點、優點和缺點，並舉出 1 款實際使用的車輛或機器，',
+    why: '把要的東西一項一項列出來，正好對應資訊卡的欄位：特點、優點、缺點、實際車款。', miss: '沒列清楚，AI 可能只講特點，你們的優缺點欄就空著。' },
+  { t: 4, name: '有什麼限制（條件）', text: '150 字以內。',
+    why: '限制字數，答案才放得進資訊卡，也比較好讀。', miss: '沒有限制，AI 可能寫好幾百字，抄不完也記不住。' }
+];
+const full = PARTS.map(p => p.text).join('');
+const STEPS = ['讀課本負責的段落，圈出重點名詞。', '用 Gemini 或 ChatGPT 輸入下方提示詞，找 1 款實際車款或機器。', '對照課本「查證」AI 的回答，有出入以課本為準。', '先填學習單「一、專家小組任務」表格（就是資訊卡草稿）。', '切到右邊「資訊卡」，貼上查證過的內容與 1 張圖片（註明出處）。', '按「📸 截圖模式」截圖，掃老師大螢幕上的剛好學 QR Code 上傳，準備上台分享。'];
+const CHECK = ['學習單表格填完', '寫出資料來源與查證頁碼', '資訊卡有 1 張圖片（註明出處）', '已上傳剛好學'];
+const FOLLOW = ['可以再說得更簡單一點嗎？每個優點、缺點用一句話。', '請用課本常用的名詞重新說一次，例如「' + g.topic.split('、')[0] + '」。', '你舉的這款車真的是這種引擎嗎？請說明你怎麼知道的。'];
+const circ = i => '①②③④⑤⑥'[i];
+$('left').innerHTML = `
+<div class="tc">
+  <div class="tch"><span>任務卡｜第 ${gi} 組</span><span>分類方式：${g.cls}</span></div>
+  <div class="row"><b>當專家的內容</b><div class="big">${g.expert}</div></div>
+  <div class="row"><b>課本位置</b><div>${g.book}</div></div>
+  <div class="row"><b>任務步驟<br>（13 分鐘）</b><div class="st" id="steps">${STEPS.map((s, i) => `<label><input type="checkbox" data-s="${i}"><span>${circ(i)} ${s}</span></label>`).join('')}</div></div>
+  <div class="row"><b>可以查查看</b><div>${g.look}<br><span class="m">（只是查詢方向，請自行查證）</span></div></div>
+</div>
+
+<h2 class="sec">🤖 建議提示詞：先看懂，再複製</h2>
+<div class="pbox" id="pbox">${PARTS.map((p, i) => `<span class="seg" data-t="${p.t}" data-i="${i}">${p.text}</span>`).join('')}</div>
+<div class="legend" id="legend">${PARTS.map((p, i) => `<button data-t="${p.t}" data-i="${i}">${p.name}</button>`).join('')}</div>
+<div class="exp" id="exp">👆 點上面有顏色的句子或按鈕，看看每一段在告訴 AI 什麼、為什麼要這樣寫。</div>
+<div class="acts">
+  <button class="pri" id="bCopy">📋 複製提示詞</button>
+  <a class="lk" data-link="chatgpt" target="_blank">開 ChatGPT</a>
+  <a class="lk" data-link="gemini" target="_blank">開 Gemini</a>
+</div>
+
+<h2 class="sec">💬 AI 回答不夠好？試試追問</h2>
+<div class="follow">${FOLLOW.map(f => `<button data-f="${encodeURIComponent(f)}">📋 ${f}</button>`).join('')}</div>
+<p class="m" style="font-size:14px">⚠ AI 也會說錯：數字、車款、專有名詞一定要對照課本（${g.book}）。</p>
+
+<h2 class="sec">👥 組內分工</h2>
+<div class="duty">
+  <span>📖 讀課本</span><input data-d="read" placeholder="座號或名字">
+  <span>📱 操作平板</span><input data-d="pad" placeholder="座號或名字">
+  <span>✏️ 記錄填寫</span><input data-d="write" placeholder="座號或名字">
+</div>
+
+<h2 class="sec">✅ 完成檢核</h2>
+<div class="ck" id="ck">${CHECK.map((c, i) => `<label><input type="checkbox" data-c="${i}">${c}</label>`).join('')}</div>
+<div class="acts"><button id="bPrint">🖨 列印任務卡</button><a class="lk" data-link="剛好學" target="_blank">📤 開啟剛好學</a></div>`;
+
+document.querySelectorAll('[data-link]').forEach(a => { const u = L[a.dataset.link]; if (u) a.href = u; else a.style.display = 'none'; });
+/* 提示詞拆解 */
+function pick(i) {
+  const p = PARTS[i];
+  document.querySelectorAll('.seg,.legend button').forEach(e => e.classList.toggle('on', +e.dataset.i === i));
+  $('exp').style.borderLeftColor = getComputedStyle(document.documentElement).getPropertyValue('--c' + p.t);
+  $('exp').innerHTML = `<b>${p.name}</b>：「${p.text}」<br>✔ 為什麼這樣寫：${p.why}<br>✘ 如果拿掉：${p.miss}`;
+}
+document.querySelectorAll('.seg,.legend button').forEach(e => e.onclick = () => pick(+e.dataset.i));
+$('bCopy').onclick = () => copy(full);
+document.querySelectorAll('[data-f]').forEach(b => b.onclick = () => copy(decodeURIComponent(b.dataset.f)));
+$('bPrint').onclick = () => print();
+/* 勾選與分工（自動存在這台平板） */
+document.querySelectorAll('[data-s],[data-c]').forEach(c => { const k = c.dataset.s != null ? 's' + c.dataset.s : 'c' + c.dataset.c; c.checked = !!st[k]; const lab = () => c.parentElement.classList.toggle('done', c.checked); lab();
+  c.onchange = () => { st[k] = c.checked; save(); lab(); if (k === 's4' && c.checked && matchMedia('(max-width:860px)').matches) view('card'); }; });
+document.querySelectorAll('[data-d]').forEach(i => { i.value = st['d_' + i.dataset.d] || ''; i.oninput = () => { st['d_' + i.dataset.d] = i.value; save(); }; });
+/* 手機分頁 */
+function view(v) { $('split').dataset.v = v; document.querySelectorAll('.tabs button').forEach(b => b.classList.toggle('on', b.dataset.v === v)); }
+document.querySelectorAll('.tabs button').forEach(b => b.onclick = () => view(b.dataset.v));
+/* 右邊：資訊卡（嵌入模式，自動帶入組別與負責分類） */
+$('ifr').src = '資訊卡.html?k=s3&g=' + gi + '&embed=1';
+addEventListener('message', e => { if (e.data && e.data.infocard === 'shot') document.body.classList.toggle('shot', !!e.data.on); });
+})();
+</script>
+</body></html>

@@ -11,8 +11,8 @@ window.LINKS = {
   video1: '', edcafeR1: '', form1: 'Q1_隨堂測驗.html',   // 第 1 節 石油與汽油的身世
   video2: '', edcafeR2: '', form2: 'Q2_隨堂測驗.html',   // 第 2 節 辛烷值與油品性質
   video3: '', edcafeR3: '', form3: 'Q3_隨堂測驗.html',   // 第 3 節 混合比與燃燒
-  video4: '▶ 3-2① 油箱到化油器|https://youtu.be/ljsNRtfqguw ; ▶ 3-2② 汽油泵吸送油|https://youtu.be/-uyW8Z6Pjk4 ; ▶ 3-2③ 文氏管原理|https://youtu.be/zefM1LMsYkM ; ▶ 3-2④ 化油器分類|https://youtu.be/cnPwQJgeCN0 ; ▶ 3-2⑤ 浮筒與通氣|https://youtu.be/LABR9LaPhWg ; ▶ 3-2⑥ 怠速及低速|https://youtu.be/mG_g33sm3m8 ; ▶ 3-2⑦ 高速與加速|https://youtu.be/XRibAljFHiI', edcafeR4: '', form4: 'Q4_隨堂測驗.html',   // 第 4 節 化油器與六大油路
-  video5: '', edcafeR5: '', form5: 'Q5_隨堂測驗.html',   // 第 5 節 噴射系統優點與分類
+  video4: '▶ 3-2① 油箱到化油器|https://youtu.be/ljsNRtfqguw ; ▶ 3-2② 汽油泵吸送油|https://youtu.be/-uyW8Z6Pjk4 ; ▶ 3-2③ 文氏管原理|https://youtu.be/zefM1LMsYkM ; ▶ 3-2④ 化油器分類|https://youtu.be/cnPwQJgeCN0 ; ▶ 3-2⑤ 浮筒與通氣|https://youtu.be/LABR9LaPhWg ; ▶ 3-2⑥ 怠速及低速|https://youtu.be/mG_g33sm3m8 ; ▶ 3-2⑦ 高速與加速|https://youtu.be/XRibAljFHiI ; ▶ 3-2⑧ 強力、阻風與整合|https://youtu.be/-QvEJtS0fJ0', edcafeR4: '', form4: 'Q4_隨堂測驗.html',   // 第 4 節 化油器與六大油路
+  video5: '▶ 3-3① 汽油噴射的九項優點|https://youtu.be/Hm-n0n8_QIs ; ▶ 3-3② 噴油嘴裝哪裡：位置與點數|https://youtu.be/okSboM1t2GY ; ▶ 3-3③ 噴油嘴怎麼開關：間歇與連續|https://youtu.be/c-qDowXURSI', edcafeR5: '', form5: 'Q5_隨堂測驗.html',   // 第 5 節 噴射系統優點與分類
   video6: '', edcafeR6: '', form6: 'Q6_隨堂測驗.html',   // 第 6 節 空氣計量與噴射正時
   video7: '', edcafeR7: '', form7: 'Q7_隨堂測驗.html',   // 第 7 節 空氣系統與燃料系統
   video8: '', edcafeR8: '', form8: 'Q8_隨堂測驗.html',   // 第 8 節 感知器（一）拼圖法

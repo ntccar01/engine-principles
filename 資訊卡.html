@@ -45,6 +45,7 @@ body.shot #shotbar{display:block;opacity:.25}body.shot #shotbar:hover{opacity:1}
 .steps{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:12px 18px;margin-top:14px;font-size:18px;line-height:1.8}
 .steps b{color:var(--acc)}
 #msg{color:var(--ok);font-size:15px}
+body.embed nav{display:none}body.embed main{padding-top:10px}
 @media(max-width:760px){.grid,.two{grid-template-columns:1fr}#f_name{font-size:30px}.ed{font-size:19px}}
 </style></head><body>
 <main>
@@ -115,6 +116,11 @@ function showImg(){ const b = $('imgbox'); b.querySelectorAll('img').forEach(x =
 // 載入
 try { const d = JSON.parse(localStorage.getItem(SK) || 'null'); if (d) { $('grp').value = d.grp || 1; $('topic').value = d.topic || T.topics[0]; $('f_ai').value = d.ai || AIS[0]; $('f_page').value = d.page || ''; $('f_isrc').value = d.isrc || ''; img = d.img || ''; ED.forEach(k => $(k).innerText = d[k] || ''); } else $('topic').value = T.topics[0]; } catch(e) {}
 showImg(); who();
+// 從任務卡進來：?g=組別 自動帶入組別與負責分類；?embed=1 嵌入模式
+const qg = +new URLSearchParams(location.search).get('g'), emb = new URLSearchParams(location.search).get('embed');
+if (emb) document.body.classList.add('embed');
+if (qg >= 1 && qg <= T.groups && String(qg) !== $('grp').value) { $('grp').value = qg; if (T.topics[qg - 1]) $('topic').value = T.topics[qg - 1]; save(); }
+else if (qg >= 1 && qg <= T.groups && T.topics[qg - 1] && !localStorage.getItem(SK + '_topicset')) { $('topic').value = T.topics[qg - 1]; who(); }
 $('grp').onchange = () => { const i = +$('grp').value - 1; if (T.topics[i] && !localStorage.getItem(SK + '_topicset')) $('topic').value = T.topics[i]; save(); };
 $('topic').onchange = () => { try { localStorage.setItem(SK + '_topicset', '1'); } catch(e) {} save(); };
 ['f_ai','f_page','f_isrc'].forEach(k => $(k).oninput = save);
@@ -127,7 +133,7 @@ $('file').onchange = e => loadFile(e.target.files[0]);
 document.addEventListener('paste', e => { const f = [...(e.clipboardData ? e.clipboardData.files : [])].find(x => /^image\//.test(x.type)); if (f) { e.preventDefault(); loadFile(f); flash('✔ 已貼上圖片'); } });
 // 截圖模式
 function shot(on){ document.body.classList.toggle('shot', on); ED.forEach(k => $(k).contentEditable = on ? 'false' : 'true');
-  $('v_ai').textContent = $('f_ai').value; $('v_page').textContent = $('f_page').value || '＿＿'; $('v_isrc').textContent = $('f_isrc').value ? '圖片出處：' + $('f_isrc').value : ''; window.scrollTo(0, 0); }
+  $('v_ai').textContent = $('f_ai').value; $('v_page').textContent = $('f_page').value || '＿＿'; $('v_isrc').textContent = $('f_isrc').value ? '圖片出處：' + $('f_isrc').value : ''; window.scrollTo(0, 0); try { if (parent !== window) parent.postMessage({ infocard: 'shot', on }, '*'); } catch (e) {} }
 $('bShot').onclick = () => shot(true); $('bBack').onclick = () => shot(false);
 addEventListener('keydown', e => { if (e.key === 'Escape') shot(false); });
 $('bClear').onclick = () => { if (!confirm('確定清除這張資訊卡的所有內容？')) return; ED.forEach(k => $(k).innerText = ''); $('f_page').value = ''; $('f_isrc').value = ''; img = ''; showImg(); save(); };

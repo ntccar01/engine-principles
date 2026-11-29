@@ -10,7 +10,7 @@ window.LINKS = {
   // 第 1 節
   edcafe1: '',            // V1 Edcafe 影片測驗
   form1: 'Q1_隨堂測驗.html',              // 站內隨堂測驗（Q 頁）
-  video1: 'https://youtu.be/T2D9Amhd2fY',             // 補課包：ep01 熱機是什麼？
+  video1: '▶ 1-1① 熱機是什麼？內燃機 vs 外燃機|https://youtu.be/T2D9Amhd2fY ; ▶ 1-1② 內外燃機的介質、用途與課本練習|https://youtu.be/oxC6wWRjkbg',   // 補課包：第 1 節（2 集）
   edcafeR1: '',           // 補課包：Edcafe YouTube 影片測驗網址
   // 第 2 節
   edcafe2: '',            // V2 Edcafe 影片測驗
