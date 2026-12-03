@@ -1131,13 +1131,17 @@ const V1 = {
       enter(S) { S.temp = null; },
       draw(ctx, t, S) {
         pill(ctx, '黏度數值為示意', 944, 26, { align: 'right' });
-        const T0 = pick(S, 'temp', -20 + 140 * (0.5 - 0.5 * Math.cos(t / 24 * Math.PI * 2)));
+        const tempAt = tt => pick(S, 'temp', -20 + 140 * (0.5 - 0.5 * Math.cos(tt / 24 * Math.PI * 2)));
+        const T0 = tempAt(t);
         const lv = (T, b) => 1.8 - b * (T - 40), vis = (T, b) => 10 ** lv(T, b), hi = vis(T0, .008), lo = vis(T0, .016);
+        const spd = v => 20 + 150 * (1 - Math.log10(v) / 3);
+        // 油滴位移＝速度對時間的累積（只會往下），避免「時間×當下速度」在速度變慢時讓油滴倒退
+        const dist = b => { let d = 0; const h = 0.05; for (let u = 0; u < t; u += h) d += spd(vis(tempAt(u), b)) * Math.min(h, t - u); return d; };
         // 左：兩支流動管（流速與黏度成反比）
-        [[120, '高黏度指數', hi, C.ok], [300, '低黏度指數', lo, C.bad]].forEach(([x, name, v, c]) => {
+        [[120, '高黏度指數', hi, C.ok, .008], [300, '低黏度指數', lo, C.bad, .016]].forEach(([x, name, v, c, b]) => {
           H.box(ctx, x - 70, 64, 140, 216);
           ctx.save(); ctx.fillStyle = OIL; ctx.beginPath(); ctx.moveTo(x - 50, 84); ctx.lineTo(x + 50, 84); ctx.lineTo(x + 12, 170); ctx.lineTo(x - 12, 170); ctx.closePath(); ctx.fill();
-          const sp = 20 + 150 * (1 - Math.log10(v) / 3); for (let i = 0; i < 4; i++) { const y = 178 + mod(t * sp + i * 24, 96); ctx.beginPath(); ctx.arc(x, y, 6, 0, 7); ctx.fill(); } ctx.restore();
+          const d = dist(b); for (let i = 0; i < 4; i++) { const o = mod(d + i * 24, 96); ctx.globalAlpha = clamp(Math.min(o / 10, (96 - o) / 14), 0, 1); ctx.beginPath(); ctx.arc(x, 178 + o, 6, 0, 7); ctx.fill(); } ctx.restore();
           T(ctx, name, x, 300, { size: 19, bold: true, align: 'center', color: c });
           T(ctx, `黏度 ${v.toFixed(0)}`, x, 326, { size: 18, align: 'center' });
         });
