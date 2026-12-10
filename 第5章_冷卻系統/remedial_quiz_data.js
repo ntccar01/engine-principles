@@ -2516,7 +2516,9 @@ window.REMEDIAL_QUIZ = {
     } else if (typeof rawVid === 'string' && rawVid.indexOf(';') >= 0) {
       rawList = rawVid.split(';').map(s => s.trim()).filter(Boolean);
     }
-    if (vidEl && rawList.length > 1) {
+    // 補課頁本身已畫出多集切換按鈕（.vtabs）時就不再畫第二組，避免上下重複兩排
+    const pageTabs = vidEl && vidEl.parentNode && vidEl.parentNode.querySelector('.vtabs:not(#vtabs)');
+    if (vidEl && rawList.length > 1 && !pageTabs) {
       const list = rawList.map((it, idx) => {
         if (typeof it === 'string') {
           const parts = it.split('|');
