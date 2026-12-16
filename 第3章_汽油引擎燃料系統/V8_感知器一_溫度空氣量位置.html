@@ -323,13 +323,13 @@ function Player(cfg) {
   $('#list').onclick = e => { const li = e.target.closest('li'); if (li) go(+li.dataset.i, true); };
   $('#bar').onclick = e => { const d = e.target.closest('#bar > div'); const i = [...$('#bar').children].indexOf(d); if (i < 0) return; const r = d.getBoundingClientRect(), f = clamp((e.clientX - r.left) / r.width, 0, 1);
     go(i, true); if (!chs[i].loop && f > .03) seekTo(f * chs[i].dur, true); };
-  const setPlay = p => { playing = p; $('#play').textContent = p ? '⏸ 暫停' : '▶ 播放'; if (!p && window.speechSynthesis) speechSynthesis.pause(); else if (window.speechSynthesis) speechSynthesis.resume(); if (curAudio) { if (p) curAudio.play().catch(() => { }); else curAudio.pause(); } };
+  const setPlay = p => { playing = p; $('#play').textContent = p ? '⏸ 暫停' : '▶ 播放'; if (!p && window.speechSynthesis) speechSynthesis.pause(); else if (window.speechSynthesis) speechSynthesis.resume(); if (curAudio) { if (p) curAudio.play().catch(() => { }); else curAudio.pause(); } if (!p && pendingSpeak) { pendingSpeak = null; speaking = false; muteCap = true; } keepSync(); };
   $('#play').onclick = () => { if (ended) { restart(); return; } if ($('#quiz').classList.contains('show')) return; if ($('#qready').classList.contains('show')) { replaySeg(); return; } if (!playing && muteCap) { muteCap = false; lastCap = ''; } setPlay(!playing); };
   $('#prev').onclick = () => go(Math.max(0, ci - 1), true);
   $('#next').onclick = () => { if (ci < chs.length - 1) go(ci + 1, true); };
   $('#step').onclick = () => { setPlay(false); t = Math.min(t + 1 / 15, chs[ci].loop ? 1e9 : chs[ci].dur); };
   $('#spd').onchange = e => { speed = +e.target.value; if (curAudio) curAudio.playbackRate = Math.min(2, Math.max(.5, speed)); };
-  $('#tts').onchange = e => { if (!e.target.checked && window.speechSynthesis) { stopTTS(); } else { lastCap = ''; } };
+  $('#tts').onchange = e => { if (!e.target.checked) { stopTTS(); } else { lastCap = ''; preloadChapter(ci); } keepSync(); };
   document.addEventListener('keydown', e => {
     if (e.target.tagName === 'INPUT' && e.target.id !== 'seek') return; if (e.target.id === 'seek' && /Arrow/.test(e.code)) e.preventDefault();
     if (e.code === 'Space') { e.preventDefault(); $('#play').click(); }
@@ -352,6 +352,7 @@ function Player(cfg) {
     [...$('#list').children].forEach((li, k) => { li.classList.toggle('on', k === i); li.classList.toggle('ok', passed[k]); });
     $('#cht').textContent = `第 ${i + 1} 段｜${chs[i].title}`; $('#cht').classList.remove('hide'); clearTimeout(window.__ht); window.__ht = setTimeout(() => $('#cht').classList.add('hide'), 2500);
     if (!keepPlay) setPlay(false);
+    if ($('#tts').checked) preloadChapter(i);
     setTicks();
   }
   /* 本段時間拉桿：拖到哪停到哪；字幕起點有刻度，靠近時自動吸附 */
@@ -418,16 +419,73 @@ function Player(cfg) {
   /* 語音旁白：優先播放預錄 MP3（audio/雜湊.mp3，由「產生旁白」工具以 edge-tts 製作）；
      沒有音檔時改用瀏覽器語音（切短句逐句念）。旁白未念完時，動畫停在下一句字幕或段末前等待。 */
   let ttsId = 0, speaking = false, spoken = 0, spokenMax = 0, curAudio = null;
+  /* 零吞字語音引擎（2026-12-16）
+     ① 常駐保活：播放中＋勾選旁白才讓 Web Audio 通道保持清醒（24Hz、約 -96dB），暫停／取消旁白／播完立即釋放
+     ② 整檔 Blob 預載：本段與下一段所有旁白先進記憶體（readyState=4），換幕零網路請求；file:// 退回原生預載
+     ③ 換幕 0.24 秒微緩衝、音檔載入中時動畫等待、依實際音檔長度動態延長等待上限 */
+  let audioCtx = null, keepOsc = null, keepGain = null, audioLoading = false, pendingSpeak = null, speakDelay = 0;
+  const audioCache = new Map();
+  function keepAudioAwake(active) {
+    try {
+      if (active) {
+        if (!audioCtx) {
+          const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return;
+          audioCtx = new AC(); keepOsc = audioCtx.createOscillator(); keepOsc.frequency.value = 24;
+          keepGain = audioCtx.createGain(); keepGain.gain.value = 0.000015;
+          keepOsc.connect(keepGain); keepGain.connect(audioCtx.destination); keepOsc.start();
+        }
+        if (audioCtx.state !== 'running') audioCtx.resume().catch(() => { });
+      } else if (audioCtx && audioCtx.state === 'running') audioCtx.suspend().catch(() => { });
+    } catch (e) { }
+  }
+  const keepSync = () => keepAudioAwake(!!playing && !!$('#tts').checked);
   const AUDIO_DIR = cfg.audioDir || 'audio/';
-  function stopTTS() { ttsId++; speaking = false; if (curAudio) { curAudio.pause(); curAudio = null; } if (window.speechSynthesis) speechSynthesis.cancel(); }
-  function speak(s, say) {
-    if (!$('#tts').checked) return; stopTTS();
-    const txt = sayText(say || s), id = ttsId; if (!txt) return;
+  function ensureAudioEntry(txt) {
+    const url = AUDIO_DIR + ttsHash(txt) + '.mp3'; let e = audioCache.get(url); if (e) return e;
+    const a = new Audio(); a.preload = 'auto'; e = { url, a, state: 'loading', promise: null }; audioCache.set(url, e);
+    if (location.protocol === 'file:') {
+      a.src = url; a.load(); e.state = 'native'; e.promise = Promise.resolve();
+    } else {
+      e.promise = fetch(url).then(r => { if (!r.ok) throw new Error(r.status); return r.blob(); })
+        .then(b => { a.src = URL.createObjectURL(b); a.load(); e.state = 'ready'; })
+        .catch(() => { e.state = 'missing'; });
+    }
+    return e;
+  }
+  function preloadChapter(i) {
+    for (const k of [i, i + 1]) { const c = chs[k]; if (c) (c.captions || []).forEach(x => { const t = sayText(x[2] || x[1]); if (t) ensureAudioEntry(t); }); }
+  }
+  function stopTTS() {
+    ttsId++; speaking = false; audioLoading = false; pendingSpeak = null;
+    if (curAudio) { curAudio.pause(); if (curAudio.currentTime > .01) curAudio.currentTime = 0; curAudio = null; }
+    if (window.speechSynthesis && (speechSynthesis.speaking || speechSynthesis.pending)) speechSynthesis.cancel();
+  }
+  /* 換幕：先停上一句，計時 0.24 秒（章節首句 0.08 秒）後才真正開口；等待期間視同「正在念」，動畫不會先跑過下一句 */
+  function queueSpeak(s, say) {
+    stopTTS(); const txt = sayText(say || s); if (!txt) return;
     speaking = true; spoken = 0; spokenMax = txt.length * .45 / Math.max(.5, speed) + 6;
-    const a = new Audio(AUDIO_DIR + ttsHash(txt) + '.mp3'); curAudio = a;
-    a.playbackRate = Math.min(2, Math.max(.5, speed));
-    a.onended = () => { if (id === ttsId) { speaking = false; curAudio = null; } };
-    a.onerror = () => { if (id === ttsId && curAudio === a) { curAudio = null; browserSpeak(txt, id); } };
+    pendingSpeak = { s, say, id: ttsId }; speakDelay = t > .05 ? .24 : .08;
+  }
+  function speak(s, say) {
+    if (!$('#tts').checked) { speaking = false; return; }
+    const txt = sayText(say || s), id = ttsId; if (!txt) { speaking = false; return; }
+    speaking = true; spokenMax = Math.max(spokenMax, txt.length * .45 / Math.max(.5, speed) + 6);
+    const e = ensureAudioEntry(txt);
+    if (e.state === 'missing') { browserSpeak(txt, id); return; }
+    if (e.state === 'loading') {
+      audioLoading = true; let done = false;
+      const fin = () => { if (done || id !== ttsId) return; done = true; audioLoading = false; if (e.state === 'missing') browserSpeak(txt, id); else startAudio(e, txt, id); };
+      e.promise.then(fin); setTimeout(() => { if (done || id !== ttsId) return; done = true; audioLoading = false; browserSpeak(txt, id); }, 2500);
+      return;
+    }
+    startAudio(e, txt, id);
+  }
+  function startAudio(e, txt, id) {
+    const a = e.a; curAudio = a; a.playbackRate = Math.min(2, Math.max(.5, speed));
+    if (a.currentTime > .01) a.currentTime = 0;
+    a.onended = () => { if (a.currentTime > .01) a.currentTime = 0; if (id === ttsId) { speaking = false; curAudio = null; } };
+    a.onerror = () => { if (id === ttsId && curAudio === a) { curAudio = null; e.state = 'missing'; browserSpeak(txt, id); } };
+    if (!playing) return;
     a.play().catch(err => { if (id === ttsId && curAudio === a && err && err.name !== 'AbortError') { curAudio = null; browserSpeak(txt, id); } });
   }
   function browserSpeak(txt, id) {
@@ -446,12 +504,15 @@ function Player(cfg) {
   function frame(now) {
     const dt = Math.min(.1, (now - last) / 1000); last = now; const c = chs[ci];
     if (playing) { let nt = t + dt * speed;
+      if (speaking && curAudio && isFinite(curAudio.duration) && curAudio.duration > 0) spokenMax = Math.max(spokenMax, curAudio.duration / Math.max(.5, speed) + 1.5);
       if (speaking && !c.loop && $('#tts').checked) { spoken += dt; const m = nextMark(c, t); if (nt >= m - .02 && spoken < spokenMax) nt = Math.max(t, m - .02); }
+      if (audioLoading) nt = t;
       t = nt; if (stopAt != null && t >= stopAt - .025 && !speaking) { stopAt = null; setPlay(false); const m = $('#qmini'); m.textContent = '👀 看完了？點這裡回到題目'; m.classList.add('show', 'pulse'); }
       if (!c.loop && t >= c.dur) { t = c.dur; if (c.quiz && !passed[ci]) atEnd(); else { passed[ci] = true; nextOrEnd(); } } }
     // 字幕
     let cap = '', say = ''; (c.captions || []).forEach(([at, s, sy]) => { if (t >= at) { cap = s; say = sy; } });
-    if (cap !== lastCap) { lastCap = cap; $('#cap').innerHTML = cap; if (cap && !muteCap) { try { speak(cap, say); } catch (e) { speaking = false; } } }
+    if (cap !== lastCap) { lastCap = cap; $('#cap').innerHTML = cap; if (cap && !muteCap) { if (playing && $('#tts').checked) { try { queueSpeak(cap, say); } catch (e) { speaking = false; } } else if (!playing && $('#tts').checked) { stopTTS(); muteCap = true; } } }
+    if (pendingSpeak && playing) { speakDelay -= dt; if (speakDelay <= 0) { const p = pendingSpeak; pendingSpeak = null; if (p.id === ttsId) { try { speak(p.s, p.say); } catch (e) { speaking = false; } } } }
     ctx.clearRect(0, 0, W, HGT); ctx.fillStyle = C.bg; ctx.fillRect(0, 0, W, HGT);
     try { c.draw(ctx, t, S); } catch (err) { console.error(err); }
     const d = durOf(c), shown = c.loop ? (t % d) : t;
@@ -765,18 +826,20 @@ const V8 = {
       },
       quiz: { q: '進氣溫度感知器以幾度為基準，低於此溫度電腦會補助增量？', opts: ['40℃', '80℃', '20℃', '100℃'], ans: 0, ex: '進氣溫度 40℃、水溫 80℃ 為基準。' } },
 
-    { title: '【專家 B】空氣量感知器', dur: 34,
-      captions: [[0, '<b>空氣流量感知器 AFS</b>：只用在 <b>L 型</b>，裝在空氣濾清器與節氣門之間，決定<b>基本噴射量</b>。', '空氣流量感知器 A F S：只用在 L 型，裝在空氣濾清器與節氣門之間，決定基本噴射量。'],
-        [7, '熱線式（MAF）：流量越大，<b>電壓越高</b>（成正比）。翼板式：用電壓比值，怠速約 1/2、全負荷約 1/80。卡門渦流式：<b>頻率</b>和流量成正比，與電壓大小無關。', '熱線式，M A F：流量越大，電壓越高。翼板式：用電壓比值，怠速約二分之一、全負荷約八十分之一。卡門渦流式：頻率和流量成正比，與電壓大小無關。'],
-        [19, '<b>歧管壓力感知器 MAP</b>：只用在 <b>D 型</b>。壓力越大電壓越高：怠速真空大約 <b>1V</b>、全負荷約 <b>4V</b>。', '歧管壓力感知器 M A P：只用在 D 型。壓力越大電壓越高：怠速真空大，約 1 V；全負荷約 4 V。'],
-        [27, '<b>大氣壓力感知器 BARO</b>：海拔越高 → 電壓越低 → 空氣稀薄，電腦<b>減少噴射量</b>，防止太濃。', '大氣壓力感知器 BARO：海拔越高，電壓越低，空氣稀薄，電腦減少噴射量，防止太濃。']],
+    /* 2026-12-16 旁白錯位修正：原錄音把句子併檔，造成這幾句旁白晚一句；音檔沒動，字幕改成與實際錄音相同的切法，say 末尾不加標點＝對應新增的音檔 */
+    { title: '【專家 B】空氣量感知器', dur: 38,
+      captions: [[0, '<b>空氣流量感知器 AFS</b>：只用在 <b>L 型</b>，裝在空氣濾清器與節氣門之間，決定<b>基本噴射量</b>。', '空氣流量感知器 A F S：只用在 L 型，裝在空氣濾清器與節氣門之間，決定基本噴射量'],
+        [7.8, '熱線式（MAF）：流量越大，<b>電壓越高</b>（成正比）。', '熱線式，M A F：流量越大，電壓越高。'],
+        [12, '翼板式：用電壓比值，怠速約 1/2、全負荷約 1/80。卡門渦流式：<b>頻率</b>和流量成正比，與電壓大小無關。', '翼板式：用電壓比值，怠速約二分之一、全負荷約八十分之一。卡門渦流式：頻率和流量成正比，與電壓大小無關。'],
+        [22, '<b>歧管壓力感知器 MAP</b>：只用在 <b>D 型</b>。壓力越大電壓越高：怠速真空大約 <b>1V</b>、全負荷約 <b>4V</b>。', '歧管壓力感知器 M A P：只用在 D 型。壓力越大電壓越高：怠速真空大，約 1 V；全負荷約 4 V。'],
+        [30, '<b>大氣壓力感知器 BARO</b>：海拔越高 → 電壓越低 → 空氣稀薄，電腦<b>減少噴射量</b>，防止太濃。', '大氣壓力感知器 BARO：海拔越高，電壓越低，空氣稀薄，電腦減少噴射量，防止太濃。']],
       draw(ctx, t) {
         const k = .5 + .5 * Math.sin(t * .7);
-        if (t < 19) { const p1 = plot(ctx, 70, 90, 360, 230, x => 1 + 3.5 * x, [0, 1], [0, 5], { color: GC.B, xl: '空氣流量 →', yl: '熱線式電壓 V', dot: t >= 7 ? k : null });
+        if (t < 22) { const p1 = plot(ctx, 70, 90, 360, 230, x => 1 + 3.5 * x, [0, 1], [0, 5], { color: GC.B, xl: '空氣流量 →', yl: '熱線式電壓 V', dot: t >= 7.8 ? k : null });
           H.text(ctx, '卡門渦流式：頻率 ∝ 流量', 690, 100, { size: 18, bold: true, align: 'center', color: C.ok }); wave(ctx, 530, 130, 320, 90, 'sq', 3 + k * 9, 1, C.ok, t);
           H.text(ctx, '翼板式：(Vc－Vs)／Vb', 690, 270, { size: 18, bold: true, align: 'center', color: '#ffd166' }); H.text(ctx, '怠速 1/2 → 全負荷 1/80', 690, 305, { size: 18, align: 'center' });
-          H.text(ctx, t < 7 ? 'L 型：空氣濾清器 → 【AFS】 → 節氣門' : '熱線式與翼板式：類比　卡門渦流式：數位', 480, 400, { size: 22, bold: true, align: 'center', color: GC.B }); return; }
-        if (t < 27) { const P = 190 + k * 570; plot(ctx, 90, 90, 400, 250, x => 4 * x / 760, [0, 760], [0, 5], { color: GC.B, xl: '歧管絕對壓力 mm-Hg', yl: 'MAP 電壓 V', ticks: [0, 190, 760], dot: P });
+          H.text(ctx, t < 7.8 ? 'L 型：空氣濾清器 → 【AFS】 → 節氣門' : '熱線式與翼板式：類比　卡門渦流式：數位', 480, 400, { size: 22, bold: true, align: 'center', color: GC.B }); return; }
+        if (t < 30) { const P = 190 + k * 570; plot(ctx, 90, 90, 400, 250, x => 4 * x / 760, [0, 760], [0, 5], { color: GC.B, xl: '歧管絕對壓力 mm-Hg', yl: 'MAP 電壓 V', ticks: [0, 190, 760], dot: P });
           H.box(ctx, 560, 100, 340, 220, {}); H.text(ctx, k < .3 ? '怠速：真空大、壓力小' : k > .7 ? '全負荷：壓力接近大氣' : '部分負荷', 730, 140, { size: 19, bold: true, align: 'center', color: C.acc2 });
           H.text(ctx, `${(4 * P / 760).toFixed(1)} V`, 730, 210, { size: 44, bold: true, align: 'center', color: GC.B }); H.text(ctx, '電壓 ∝ 歧管壓力\n（與真空成反比）', 730, 275, { size: 17, align: 'center', color: C.mut }); return; }
         const alt = k * 3000, Pa = 760 * Math.exp(-alt / 8400);
@@ -833,7 +896,7 @@ const V8 = {
       quiz: { q: '可變電阻型節氣門位置感知器，節氣門開度越大，送入電腦的電壓？', opts: ['越低', '不變', '越高', '先高後低'], ans: 2, ex: '開度↑電阻↑電壓↑，全閉約 0.5V、全開約 4.5V。' } },
 
     { title: '【專家 C】曲軸位置感知器（互動）', loop: true, nominal: 26,
-      captions: [[0, '<b>曲軸位置感知器 CKP</b> 測知<b>引擎轉速</b>和<b>各缸活塞位置</b>，是<b>最重要</b>的感知器，壞了引擎<b>立即熄火</b>。磁波線圈式輸出<b>類比交流</b>，轉速越快電壓與頻率越高；霍爾式、光電式輸出<b>數位</b>信號，電壓與轉速無關。凸輪軸位置感知器 CMP 構造特性相同。調轉速、切換種類，再試試拔掉接頭。', '曲軸位置感知器 C K P 測知引擎轉速和各缸活塞位置，是最重要的感知器，壞了引擎立即熄火。磁波線圈式輸出類比交流，轉速越快電壓與頻率越高；霍爾式、光電式輸出數位信號，電壓與轉速無關。凸輪軸位置感知器 C M P 構造特性相同。調轉速、切換種類，再試試拔掉接頭。']],
+      captions: [[0, '<b>曲軸位置感知器 CKP</b> 測知<b>引擎轉速</b>和<b>各缸活塞位置</b>，是<b>最重要</b>的感知器，壞了引擎<b>立即熄火</b>。磁波線圈式輸出<b>類比交流</b>，轉速越快電壓與頻率越高；霍爾式、光電式輸出<b>數位</b>信號，電壓與轉速無關。凸輪軸位置感知器 CMP 構造特性相同。調轉速、切換種類，再試試拔掉接頭。', '曲軸位置感知器 C K P 測知引擎轉速和各缸活塞位置，是最重要的感知器，壞了引擎立即熄火。磁波線圈式輸出類比交流，轉速越快電壓與頻率越高；霍爾式、光電式輸出數位信號，電壓與轉速無關。凸輪軸位置感知器 C M P 構造特性相同。調轉速、切換種類，再試試拔掉接頭']],
       panel(el, S) {
         el.innerHTML = `<div class="box"><div class="row"><button data-k="mag">磁波線圈式</button><button data-k="hall">霍爾式</button><button data-k="opt">光電式</button>　轉速 <input type="range" id="r" min="800" max="6000" step="100" value="${S.rpm}"> <b id="rv"></b></div>
         <div class="row"><button id="pl">🔌 拔掉 CKP 接頭</button><span style="color:#9fb0cf">已試：<b id="seen">0</b> / 3（低轉速・高轉速・拔接頭）</span><button onclick="finishLoop()">完成本段 ✔</button></div></div>`;
@@ -857,9 +920,9 @@ const V8 = {
       quiz: { q: '下列哪一種曲軸位置感知器輸出的是「類比交流電壓」？', opts: ['磁波線圈式', '霍爾式', '光電式', '以上皆是'], ans: 0, ex: '磁波線圈式像小型發電機；霍爾式、光電式輸出數位信號。' } },
 
     { title: '拼起來：感知器裝在哪？', dur: 26,
-      captions: [[0, '把三位專家學到的拼起來：<b style="color:#38c6ff">空氣量</b>從進氣端量，<b style="color:#ff7a1a">溫度</b>看水溫和進氣，<b style="color:#c79bff">位置</b>看節氣門和曲軸。', '把三位專家學到的拼起來：空氣量從進氣端量，溫度看水溫和進氣，位置看節氣門和曲軸。'],
-        [10, '回到原組，<b>每位專家用 4 分鐘</b>教會組員自己的三句話；聽的人要能說出「電壓什麼時候高、什麼時候低」。', '回到原組，每位專家用 4 分鐘，教會組員自己的三句話；聽的人要能說出電壓什麼時候高、什麼時候低。'],
-        [18, '全組都學會了，就一起挑戰右上角的 <b>🎮 互學挑戰</b>：整合關卡需要三位專家的知識！', '全組都學會了，就一起挑戰右上角的互學挑戰：整合關卡需要三位專家的知識！']],
+      captions: [[0, '把三位專家學到的拼起來：<b style="color:#38c6ff">空氣量</b>從進氣端量，<b style="color:#ff7a1a">溫度</b>看水溫和進氣，<b style="color:#c79bff">位置</b>看節氣門和曲軸。', '把三位專家學到的拼起來：空氣量從進氣端量，溫度看水溫和進氣，位置看節氣門和曲軸'],
+        [10, '回到原組，<b>每位專家用 4 分鐘</b>教會組員自己的三句話；聽的人要能說出「電壓什麼時候高、什麼時候低」。', '回到原組，每位專家用 4 分鐘，教會組員自己的三句話；聽的人要能說出電壓什麼時候高、什麼時候低'],
+        [18, '全組都學會了，就一起挑戰右上角的 <b>🎮 互學挑戰</b>：整合關卡需要三位專家的知識！', '全組都學會了，就一起挑戰右上角的互學挑戰：整合關卡需要三位專家的知識']],
       draw(ctx, t) {
         ctx.fillStyle = '#3a4a66'; ctx.fillRect(60, 120, 520, 14); ctx.fillRect(60, 190, 520, 14); H.box(ctx, 580, 100, 240, 220, { fill: '#24334f' }); H.text(ctx, '引擎', 700, 210, { size: 26, bold: true, align: 'center', color: C.mut });
         ctx.strokeStyle = C.water; ctx.lineWidth = 3; ctx.strokeRect(595, 115, 210, 60); ctx.beginPath(); ctx.arc(700, 360, 40, 0, 7); ctx.strokeStyle = '#c3d1e4'; ctx.lineWidth = 5; ctx.stroke(); H.text(ctx, '曲軸', 700, 360, { size: 14, align: 'center', color: C.mut });

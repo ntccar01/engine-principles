@@ -196,13 +196,13 @@ function Player(cfg) {
   $('#list').onclick = e => { const li = e.target.closest('li'); if (li) go(+li.dataset.i, true); };
   $('#bar').onclick = e => { const d = e.target.closest('#bar > div'); const i = [...$('#bar').children].indexOf(d); if (i < 0) return; const r = d.getBoundingClientRect(), f = clamp((e.clientX - r.left) / r.width, 0, 1);
     go(i, true); if (!chs[i].loop && f > .03) seekTo(f * chs[i].dur, true); };
-  const setPlay = p => { playing = p; $('#play').textContent = p ? '⏸ 暫停' : '▶ 播放'; if (!p && window.speechSynthesis) speechSynthesis.pause(); else if (window.speechSynthesis) speechSynthesis.resume(); if (curAudio) { if (p) curAudio.play().catch(() => { }); else curAudio.pause(); } };
+  const setPlay = p => { playing = p; $('#play').textContent = p ? '⏸ 暫停' : '▶ 播放'; if (!p && window.speechSynthesis) speechSynthesis.pause(); else if (window.speechSynthesis) speechSynthesis.resume(); if (curAudio) { if (p) curAudio.play().catch(() => { }); else curAudio.pause(); } if (!p && pendingSpeak) { pendingSpeak = null; speaking = false; muteCap = true; } keepSync(); };
   $('#play').onclick = () => { if (ended) { restart(); return; } if ($('#quiz').classList.contains('show')) return; if ($('#qready').classList.contains('show')) { replaySeg(); return; } if (!playing && muteCap) { muteCap = false; lastCap = ''; } setPlay(!playing); };
   $('#prev').onclick = () => go(Math.max(0, ci - 1), true);
   $('#next').onclick = () => { if (ci < chs.length - 1) go(ci + 1, true); };
   $('#step').onclick = () => { setPlay(false); t = Math.min(t + 1 / 15, chs[ci].loop ? 1e9 : chs[ci].dur); };
   $('#spd').onchange = e => { speed = +e.target.value; if (curAudio) curAudio.playbackRate = Math.min(2, Math.max(.5, speed)); };
-  $('#tts').onchange = e => { if (!e.target.checked && window.speechSynthesis) { stopTTS(); } else { lastCap = ''; } };
+  $('#tts').onchange = e => { if (!e.target.checked) { stopTTS(); } else { lastCap = ''; preloadChapter(ci); } keepSync(); };
   document.addEventListener('keydown', e => {
     if (e.target.tagName === 'INPUT' && e.target.id !== 'seek') return; if (e.target.id === 'seek' && /Arrow/.test(e.code)) e.preventDefault();
     if (e.code === 'Space') { e.preventDefault(); $('#play').click(); }
@@ -225,6 +225,7 @@ function Player(cfg) {
     [...$('#list').children].forEach((li, k) => { li.classList.toggle('on', k === i); li.classList.toggle('ok', passed[k]); });
     $('#cht').textContent = `第 ${i + 1} 段｜${chs[i].title}`; $('#cht').classList.remove('hide'); clearTimeout(window.__ht); window.__ht = setTimeout(() => $('#cht').classList.add('hide'), 2500);
     if (!keepPlay) setPlay(false);
+    if ($('#tts').checked) preloadChapter(i);
     setTicks();
   }
   /* 本段時間拉桿：拖到哪停到哪；字幕起點有刻度，靠近時自動吸附 */
@@ -291,16 +292,73 @@ function Player(cfg) {
   /* 語音旁白：優先播放預錄 MP3（audio/雜湊.mp3，由「產生旁白」工具以 edge-tts 製作）；
      沒有音檔時改用瀏覽器語音（切短句逐句念）。旁白未念完時，動畫停在下一句字幕或段末前等待。 */
   let ttsId = 0, speaking = false, spoken = 0, spokenMax = 0, curAudio = null;
+  /* 零吞字語音引擎（2026-12-16）
+     ① 常駐保活：播放中＋勾選旁白才讓 Web Audio 通道保持清醒（24Hz、約 -96dB），暫停／取消旁白／播完立即釋放
+     ② 整檔 Blob 預載：本段與下一段所有旁白先進記憶體（readyState=4），換幕零網路請求；file:// 退回原生預載
+     ③ 換幕 0.24 秒微緩衝、音檔載入中時動畫等待、依實際音檔長度動態延長等待上限 */
+  let audioCtx = null, keepOsc = null, keepGain = null, audioLoading = false, pendingSpeak = null, speakDelay = 0;
+  const audioCache = new Map();
+  function keepAudioAwake(active) {
+    try {
+      if (active) {
+        if (!audioCtx) {
+          const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return;
+          audioCtx = new AC(); keepOsc = audioCtx.createOscillator(); keepOsc.frequency.value = 24;
+          keepGain = audioCtx.createGain(); keepGain.gain.value = 0.000015;
+          keepOsc.connect(keepGain); keepGain.connect(audioCtx.destination); keepOsc.start();
+        }
+        if (audioCtx.state !== 'running') audioCtx.resume().catch(() => { });
+      } else if (audioCtx && audioCtx.state === 'running') audioCtx.suspend().catch(() => { });
+    } catch (e) { }
+  }
+  const keepSync = () => keepAudioAwake(!!playing && !!$('#tts').checked);
   const AUDIO_DIR = cfg.audioDir || 'audio/';
-  function stopTTS() { ttsId++; speaking = false; if (curAudio) { curAudio.pause(); curAudio = null; } if (window.speechSynthesis) speechSynthesis.cancel(); }
-  function speak(s, say) {
-    if (!$('#tts').checked) return; stopTTS();
-    const txt = sayText(say || s), id = ttsId; if (!txt) return;
+  function ensureAudioEntry(txt) {
+    const url = AUDIO_DIR + ttsHash(txt) + '.mp3'; let e = audioCache.get(url); if (e) return e;
+    const a = new Audio(); a.preload = 'auto'; e = { url, a, state: 'loading', promise: null }; audioCache.set(url, e);
+    if (location.protocol === 'file:') {
+      a.src = url; a.load(); e.state = 'native'; e.promise = Promise.resolve();
+    } else {
+      e.promise = fetch(url).then(r => { if (!r.ok) throw new Error(r.status); return r.blob(); })
+        .then(b => { a.src = URL.createObjectURL(b); a.load(); e.state = 'ready'; })
+        .catch(() => { e.state = 'missing'; });
+    }
+    return e;
+  }
+  function preloadChapter(i) {
+    for (const k of [i, i + 1]) { const c = chs[k]; if (c) (c.captions || []).forEach(x => { const t = sayText(x[2] || x[1]); if (t) ensureAudioEntry(t); }); }
+  }
+  function stopTTS() {
+    ttsId++; speaking = false; audioLoading = false; pendingSpeak = null;
+    if (curAudio) { curAudio.pause(); if (curAudio.currentTime > .01) curAudio.currentTime = 0; curAudio = null; }
+    if (window.speechSynthesis && (speechSynthesis.speaking || speechSynthesis.pending)) speechSynthesis.cancel();
+  }
+  /* 換幕：先停上一句，計時 0.24 秒（章節首句 0.08 秒）後才真正開口；等待期間視同「正在念」，動畫不會先跑過下一句 */
+  function queueSpeak(s, say) {
+    stopTTS(); const txt = sayText(say || s); if (!txt) return;
     speaking = true; spoken = 0; spokenMax = txt.length * .45 / Math.max(.5, speed) + 6;
-    const a = new Audio(AUDIO_DIR + ttsHash(txt) + '.mp3'); curAudio = a;
-    a.playbackRate = Math.min(2, Math.max(.5, speed));
-    a.onended = () => { if (id === ttsId) { speaking = false; curAudio = null; } };
-    a.onerror = () => { if (id === ttsId && curAudio === a) { curAudio = null; browserSpeak(txt, id); } };
+    pendingSpeak = { s, say, id: ttsId }; speakDelay = t > .05 ? .24 : .08;
+  }
+  function speak(s, say) {
+    if (!$('#tts').checked) { speaking = false; return; }
+    const txt = sayText(say || s), id = ttsId; if (!txt) { speaking = false; return; }
+    speaking = true; spokenMax = Math.max(spokenMax, txt.length * .45 / Math.max(.5, speed) + 6);
+    const e = ensureAudioEntry(txt);
+    if (e.state === 'missing') { browserSpeak(txt, id); return; }
+    if (e.state === 'loading') {
+      audioLoading = true; let done = false;
+      const fin = () => { if (done || id !== ttsId) return; done = true; audioLoading = false; if (e.state === 'missing') browserSpeak(txt, id); else startAudio(e, txt, id); };
+      e.promise.then(fin); setTimeout(() => { if (done || id !== ttsId) return; done = true; audioLoading = false; browserSpeak(txt, id); }, 2500);
+      return;
+    }
+    startAudio(e, txt, id);
+  }
+  function startAudio(e, txt, id) {
+    const a = e.a; curAudio = a; a.playbackRate = Math.min(2, Math.max(.5, speed));
+    if (a.currentTime > .01) a.currentTime = 0;
+    a.onended = () => { if (a.currentTime > .01) a.currentTime = 0; if (id === ttsId) { speaking = false; curAudio = null; } };
+    a.onerror = () => { if (id === ttsId && curAudio === a) { curAudio = null; e.state = 'missing'; browserSpeak(txt, id); } };
+    if (!playing) return;
     a.play().catch(err => { if (id === ttsId && curAudio === a && err && err.name !== 'AbortError') { curAudio = null; browserSpeak(txt, id); } });
   }
   function browserSpeak(txt, id) {
@@ -319,12 +377,15 @@ function Player(cfg) {
   function frame(now) {
     const dt = Math.min(.1, (now - last) / 1000); last = now; const c = chs[ci];
     if (playing) { let nt = t + dt * speed;
+      if (speaking && curAudio && isFinite(curAudio.duration) && curAudio.duration > 0) spokenMax = Math.max(spokenMax, curAudio.duration / Math.max(.5, speed) + 1.5);
       if (speaking && !c.loop && $('#tts').checked) { spoken += dt; const m = nextMark(c, t); if (nt >= m - .02 && spoken < spokenMax) nt = Math.max(t, m - .02); }
+      if (audioLoading) nt = t;
       t = nt; if (stopAt != null && t >= stopAt - .025 && !speaking) { stopAt = null; setPlay(false); const m = $('#qmini'); m.textContent = '👀 看完了？點這裡回到題目'; m.classList.add('show', 'pulse'); }
       if (!c.loop && t >= c.dur) { t = c.dur; if (c.quiz && !passed[ci]) atEnd(); else { passed[ci] = true; nextOrEnd(); } } }
     // 字幕
     let cap = '', say = ''; (c.captions || []).forEach(([at, s, sy]) => { if (t >= at) { cap = s; say = sy; } });
-    if (cap !== lastCap) { lastCap = cap; $('#cap').innerHTML = cap; if (cap && !muteCap) { try { speak(cap, say); } catch (e) { speaking = false; } } }
+    if (cap !== lastCap) { lastCap = cap; $('#cap').innerHTML = cap; if (cap && !muteCap) { if (playing && $('#tts').checked) { try { queueSpeak(cap, say); } catch (e) { speaking = false; } } else if (!playing && $('#tts').checked) { stopTTS(); muteCap = true; } } }
+    if (pendingSpeak && playing) { speakDelay -= dt; if (speakDelay <= 0) { const p = pendingSpeak; pendingSpeak = null; if (p.id === ttsId) { try { speak(p.s, p.say); } catch (e) { speaking = false; } } } }
     ctx.clearRect(0, 0, W, HGT); ctx.fillStyle = C.bg; ctx.fillRect(0, 0, W, HGT);
     try { c.draw(ctx, t, S); } catch (err) { console.error(err); }
     const d = durOf(c), shown = c.loop ? (t % d) : t;
