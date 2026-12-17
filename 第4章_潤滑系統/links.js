@@ -6,7 +6,7 @@ window.LINKS = {
   chateverywhere: 'https://chateverywhere.app/',
   notebooklm: 'https://notebooklm.google.com/',
   // ===== 補課包（R1～R3）：video＝補課影片（單支網址，或多集「▶ 標題|網址 ; ▶ 標題|網址」）、edcafeR＝選填 Edcafe 測驗（R 頁已內建 6 題，可留空）、form＝站內隨堂測驗（Q 頁） =====
-  video1: '', edcafeR1: '', form1: 'Q1_隨堂測驗.html',   // 第 1 節（全課程第 23 節）潤滑油的功能與性質
+  video1: '▶ 4-1① 油膜與六大功能：機油不只減少摩擦|https://youtu.be/spGdjtAcvq8', edcafeR1: '', form1: 'Q1_隨堂測驗.html',   // 第 1 節（全課程第 23 節）潤滑油的功能與性質
   video2: '', edcafeR2: '', form2: 'Q2_隨堂測驗.html',   // 第 2 節（全課程第 24 節）潤滑方式與機油泵
   video3: '', edcafeR3: '', form3: 'Q3_隨堂測驗.html',   // 第 3 節（全課程第 25 節）過濾、監測與曲軸箱通風
   unit5: '../第5章_冷卻系統/Q_單元五測驗.html',              // 單元五測驗（第 4、5 章，20 題）
